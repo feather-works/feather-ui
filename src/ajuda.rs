@@ -9,6 +9,8 @@ pub enum Linha {
     Marcador(String),
     Atalho { descricao: String, tecla: String },
     Exemplo(String),
+    /// Foto da tela (PNG embutido no app) com a legenda embaixo; a legenda entra na busca.
+    Imagem { png: &'static [u8], legenda: String },
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Topico {
@@ -90,6 +92,7 @@ fn corresponde(termo: &str, topico: &Topico) -> bool {
             Linha::Atalho { descricao, tecla } => {
                 normalizar(descricao).contains(termo) || normalizar(tecla).contains(termo)
             }
+            Linha::Imagem { legenda, .. } => normalizar(legenda).contains(termo),
         })
 }
 impl Catalogo {

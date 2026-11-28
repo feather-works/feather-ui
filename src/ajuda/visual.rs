@@ -42,7 +42,9 @@ fn icone_topico(id: &str) -> &'static str {
         "comecar" => "file-plus", "formulas" => "math-function",
         "preencher" => "edit", "abas" => "layout-sidebar",
         "formatar" => "bold", "tabelas" => "table",
-        "graficos" => "chart-bar", "dados" => "filter",
+        "graficos" => "chart-bar", "dados" => "filter", "featherquery" => "table",
+        "fq-visao" | "fq-faixa-exibir" => "eye", "fq-obter" => "folder-open", "fq-transformar" => "wand", "fq-grandes" => "bolt",
+        "fq-salvas" => "device-floppy", "fq-editor" => "code", "fq-faixa-inicio" => "layout-sidebar", "fq-faixa-transformar" => "columns", "fq-faixa-adicionar" => "plus", "fq-atalhos" => "keyboard",
         "macros" => "code", "arquivos" => "folder-open",
         "config" => "settings", "funcoes" => "math-function",
         "atalhos" => "keyboard", "slides"=>"layout-grid", "elementos"|"formas"=>"forms", "texto"=>"text-size", "apresentar"=>"player-play", "configuracoes"=>"settings", _ => "help",
@@ -191,6 +193,17 @@ fn botao_copiar(texto: &str, copiado: Option<&str>) -> Element<'static, Evento> 
         feito,
     )
 }
+/// Largura máxima da foto de um tópico, em pixels lógicos.
+const LARGURA_FOTO: f32 = 760.0;
+
+/// A foto PNG decodificada uma vez por endereço (as fotos são `include_bytes!` do app).
+fn foto(png: &'static [u8]) -> Option<pelicano::Image> {
+    thread_local! {
+        static FOTOS: std::cell::RefCell<std::collections::HashMap<usize, Option<pelicano::Image>>> = Default::default();
+    }
+    FOTOS.with(|f| f.borrow_mut().entry(png.as_ptr() as usize).or_insert_with(|| pelicano::Image::from_png(png)).clone())
+}
+
 fn ver_topico(topico: &Topico, copiado: Option<&str>) -> Element<'static, Evento> {
     let mut body=column![texto_negrito(topico.titulo.clone(),23.)].spacing(13);
     for linha in &topico.linhas {
@@ -210,6 +223,21 @@ fn ver_topico(topico: &Topico, copiado: Option<&str>) -> Element<'static, Evento
                 .padding(14.).width(Length::FILL)
                 .style(|_|Style::default().background(tema::COR_PAINEL_FAIXA()).border(Border::rounded(8.0)))
                 .into(),
+            Linha::Imagem{png,legenda}=>match foto(png) {
+                Some(img) => {
+                    // A largura acompanha o painel (até a da foto); a altura guarda a proporção.
+                    let t=img.size();
+                    let largura=t.width.min(LARGURA_FOTO);
+                    column![
+                        container(pelicano::image(img).width(Length::FILL)
+                            .height(Length::Fixed(largura*t.height/t.width.max(1.0)))
+                            .radius(8.0))
+                            .width(Length::Fixed(largura)),
+                        text(legenda.clone()).size(12.).color(tema::COR_TEXTO_MUTED()),
+                    ].spacing(6).into()
+                }
+                None => text(legenda.clone()).size(12.).color(tema::COR_TEXTO_MUTED()).into(),
+            },
         };
         body=body.push(elemento);
     }
