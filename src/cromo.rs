@@ -144,9 +144,35 @@ pub fn barra_editor<'a, M: Clone + 'static>(
     acoes: impl IntoIterator<Item = Acao<M>>,
     abrir_configuracoes: M,
 ) -> Element<'a, M> {
+    barra(arquivo, alterado, emblema(), abrir_arquivos, acoes, abrir_configuracoes)
+}
+
+/// A mesma barra, com a pena clicável abrindo o menu do app (como o botão Arquivo do Office).
+pub fn barra_editor_menu<'a, M: Clone + 'static>(
+    arquivo: &str,
+    alterado: bool,
+    abrir_menu: M,
+    acoes: impl IntoIterator<Item = Acao<M>>,
+    abrir_configuracoes: M,
+) -> Element<'a, M> {
+    let dica = crate::idioma::t("Menu");
+    let pena = button(marca::icone_atual(27.)).padding(2).style(estilo_botao_pequeno(false)).on_press(abrir_menu);
+    let pena = Element::from(tooltip(pena, dica.to_owned(), TooltipPosition::Bottom).padding([4, 8])
+        .style(crate::tema::estilo_dica)).access_label(dica.to_owned());
+    barra(arquivo, alterado, pena, None, acoes, abrir_configuracoes)
+}
+
+fn barra<'a, M: Clone + 'static>(
+    arquivo: &str,
+    alterado: bool,
+    pena: Element<'a, M>,
+    abrir_arquivos: Option<M>,
+    acoes: impl IntoIterator<Item = Acao<M>>,
+    abrir_configuracoes: M,
+) -> Element<'a, M> {
     // `None`: o app já tem outra entrada para o menu de arquivos (o FeatherSheet
     // tem o botão Menu na faixa) e o botão "Arquivos" seria repetido.
-    let mut itens = row![emblema()].spacing(2).align(Align::Center);
+    let mut itens = row![pena].spacing(2).align(Align::Center);
     if let Some(abrir) = abrir_arquivos {
         itens = itens.push(button(text(crate::idioma::t("Arquivos")).size(12.5)).padding([7, 10])
             .style(estilo_botao_pequeno(false)).on_press(abrir));
