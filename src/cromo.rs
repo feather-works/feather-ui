@@ -182,18 +182,28 @@ fn barra<'a, M: Clone + 'static>(
         itens = itens.push(acao(item.icone, item.dica, item.mensagem));
     }
     itens = itens.push(Space::new(10, 0))
-        .push(row![
-            text(arquivo.to_owned()).size(13),
-            text(if alterado { crate::idioma::t("• não salvo") } else { crate::idioma::t("salvo") })
-                .size(11.5).color(COR_TEXTO_MUTED()),
-        ].spacing(8).align(Align::Center))
-        .push(horizontal_space())
+        .push(nome_do_arquivo(arquivo.to_owned(), alterado))
         .push(acao("settings", crate::idioma::t("Configurações"), Some(abrir_configuracoes)));
     column![
         container(itens).padding([0, 12]).align_y(Align::Center).width(Length::FILL)
             .height(BARRA_ALTURA).style(estilo_container_topo),
         linha(),
     ].into()
+}
+
+/// O nome e o "salvo" no espaço que sobra: sem lugar, o nome termina em "…" e o que vem depois
+/// (a engrenagem) continua na barra.
+fn nome_do_arquivo<'a, M: 'a>(arquivo: String, alterado: bool) -> Element<'a, M> {
+    /// O bastante para "• não salvo" nas três línguas, com o espaço.
+    const ESTADO: f32 = 90.0;
+    pelicano::responsive(move |espaco| {
+        container(row![
+            container(text(arquivo.clone()).size(13).ellipsis()).max_width((espaco.width - ESTADO).max(0.0)),
+            text(if alterado { crate::idioma::t("• não salvo") } else { crate::idioma::t("salvo") })
+                .size(11.5).color(COR_TEXTO_MUTED()).ellipsis(),
+        ].spacing(8).align(Align::Center))
+            .height(Length::FILL).align_y(Align::Center).into()
+    }).into()
 }
 
 fn linha<'a, M: 'a>() -> Element<'a, M> {
@@ -321,5 +331,30 @@ mod testes {
         let tela = moldura_janela(column![tela, painel_utilitario("F12", text("ok").into(), 7)].into());
         let no = pelicano::layout(&tela, pelicano::Size::new(900.0, 700.0), &mut pelicano::Renderer::new(), &Default::default(), &crate::tema::tema());
         assert_eq!(no.rect.width, 900.0);
+    }
+}
+
+#[cfg(test)]
+mod testes_barra {
+    use super::*;
+
+    #[test]
+    fn a_engrenagem_fica_na_barra_com_nome_comprido() {
+        let nome = "Relatório de viabilidade do trecho norte - revisão final 2026.docx";
+        for (largura, arquivo) in [(1200.0, nome), (820.0, nome), (640.0, nome), (1200.0, "a.docx")] {
+            let janela = pelicano::Size::new(largura, 60.0);
+            let acoes = (0..9).map(|_| Acao { icone: "search", dica: "x", mensagem: Some(()) });
+            let el = barra_editor(arquivo, true, Some(()), acoes, ());
+            let (mut r, st, tema) = (pelicano::Renderer::new(), pelicano::States::default(), crate::tema::tema());
+            r.begin(janela, 1.0, tema.background);
+            let no = pelicano::layout(&el, janela, &mut r, &st, &tema);
+            let arvore = pelicano::access_tree(&el, &no, &mut r, &st, &tema, "");
+            let acha = |t: &str| arvore.nodes.iter().find(|(_, n)| n.label() == Some(t) || n.value() == Some(t)).and_then(|(_, n)| n.bounds());
+            let b = acha(crate::idioma::t("Configurações")).expect("engrenagem");
+            assert!(b.x1 <= largura as f64 && b.x1 - b.x0 > 20.0, "{largura}: {b:?}");
+            if let Ok(pasta) = std::env::var("FOTOS_BARRA") {
+                std::fs::write(format!("{pasta}/{largura}-{}.png", arquivo.len()), pelicano::capture(&el, janela, 1.0, &tema, &mut r, None)).unwrap();
+            }
+        }
     }
 }
