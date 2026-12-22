@@ -20,6 +20,8 @@ pub mod creditos;
 pub mod icones;
 pub mod idioma;
 pub mod marca;
+/// Coleta de opinião: rascunho de e-mail ou relato no GitHub, nada sai sozinho.
+pub mod opiniao;
 pub mod monitor;
 pub mod janelas;
 pub mod tema;
