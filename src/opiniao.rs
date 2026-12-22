@@ -29,7 +29,9 @@ impl Tipo {
     }
 }
 
-const NOTAS: [&str; 4] = ["Ruim", "Dá para usar", "Bom", "Ótimo"];
+/// O rótulo na tela e a palavra do assunto. "Ruim" e "Bom" soltos já são chaves de estilo de célula no
+/// dicionário do FeatherSheet, com outra tradução.
+const NOTAS: [(&str, &str); 4] = [("Está ruim", "Ruim"), ("Dá para usar", "Dá para usar"), ("Está bom", "Bom"), ("Está ótimo", "Ótimo")];
 
 #[derive(Debug, Clone)]
 pub enum Msg { Tipo(Tipo), Nota(usize), Editou, Email, GitHub, Copiar, Fechar }
@@ -85,7 +87,7 @@ impl Opiniao {
     // Em português sempre: é o que quem recebe usa para separar as mensagens.
     fn titulo(&self) -> String {
         match (self.tipo, self.nota) {
-            (Tipo::Uso, Some(n)) => format!("[{}] Uso: {}", self.app, NOTAS[n]),
+            (Tipo::Uso, Some(n)) => format!("[{}] Uso: {}", self.app, NOTAS[n].1),
             (Tipo::Uso, None) => format!("[{}] Uso", self.app),
             (Tipo::Defeito, _) => format!("[{}] Defeito", self.app),
             (Tipo::Ideia, _) => format!("[{}] Ideia", self.app),
@@ -105,7 +107,7 @@ impl Opiniao {
         let tipos = Tipo::TODOS.iter().fold(row![].spacing(8), |r, &tp| r.push(chip(tp.rotulo(), tp == self.tipo, Msg::Tipo(tp))));
         let mut corpo = column![tipos].spacing(dialogo::ESPACO);
         if self.tipo == Tipo::Uso {
-            corpo = corpo.push(NOTAS.iter().enumerate().fold(row![].spacing(8), |r, (i, n)| r.push(chip(n, self.nota == Some(i), Msg::Nota(i)))));
+            corpo = corpo.push(NOTAS.iter().enumerate().fold(row![].spacing(8), |r, (i, (n, _))| r.push(chip(n, self.nota == Some(i), Msg::Nota(i)))));
         }
         corpo = corpo
             .push(text(t(self.tipo.pergunta()).to_owned()).size(13))
@@ -129,7 +131,7 @@ impl Opiniao {
 pub const TEXTOS: &[&str] = &[
     "Como está sendo usar o {}?", "Como está o uso", "Um defeito", "Uma ideia",
     "O que ajuda e o que atrapalha no seu dia?", "O que você fez, o que esperava e o que aconteceu?",
-    "O que você gostaria de fazer e hoje não consegue?", "Ruim", "Dá para usar", "Bom", "Ótimo",
+    "O que você gostaria de fazer e hoje não consegue?", "Está ruim", "Dá para usar", "Está bom", "Está ótimo",
     "Abre um rascunho para você conferir e enviar. Vão só este texto, a versão do app e o sistema; no GitHub, o relato é público.",
     "Copiar texto", "Relatar no GitHub", "Enviar por e-mail",
 ];
@@ -189,6 +191,11 @@ mod testes {
         o.atualizar(Msg::Editou);
         let Acao::Abrir(url) = o.atualizar(Msg::GitHub) else { panic!() };
         assert!(url.len() < 2000, "{}", url.len());
+    }
+
+    #[test]
+    fn as_notas_estao_na_lista_de_textos() {
+        assert!(NOTAS.iter().all(|(rotulo, _)| TEXTOS.contains(rotulo)));
     }
 
     #[test]
