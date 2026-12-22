@@ -29,6 +29,8 @@ impl Tipo {
     }
 }
 
+const LONGO: &str = "O texto é longo e não cabe inteiro no rascunho. Use Copiar texto e cole lá.";
+
 /// O rótulo na tela e a palavra do assunto. "Ruim" e "Bom" soltos já são chaves de estilo de célula no
 /// dicionário do FeatherSheet, com outra tradução.
 const NOTAS: [(&str, &str); 4] = [("Está ruim", "Ruim"), ("Dá para usar", "Dá para usar"), ("Está bom", "Bom"), ("Está ótimo", "Ótimo")];
@@ -66,15 +68,12 @@ impl Opiniao {
         match msg {
             Msg::Tipo(tipo) => self.tipo = tipo,
             Msg::Nota(n) => self.nota = if self.nota == Some(n) { None } else { Some(n) },
-            Msg::Editou => {
-                let texto = self.texto.text();
-                let cabe = caber(&texto);
-                if cabe.len() < texto.len() { self.texto.set_text(cabe); }
-            }
-            Msg::Email => return Acao::Abrir(format!("mailto:{CONTATO}?subject={}&body={}", codificar(&self.titulo()), codificar(&self.corpo()))),
+            // Só para redesenhar: a caixa nunca é cortada, para não perder o que a pessoa escreveu.
+            Msg::Editou => {}
+            Msg::Email => return Acao::Abrir(format!("mailto:{CONTATO}?subject={}&body={}", codificar(&self.titulo()), codificar(&self.corpo(caber(self.texto.text().trim()))))),
             Msg::GitHub => return Acao::Abrir(format!("https://github.com/feather-works/{}/issues/new?template=opiniao.yml&title={}&relato={}",
-                self.repositorio, codificar(&self.titulo()), codificar(&self.corpo()))),
-            Msg::Copiar => return Acao::Copiar(format!("{}\n\n{}", self.titulo(), self.corpo())),
+                self.repositorio, codificar(&self.titulo()), codificar(&self.corpo(caber(self.texto.text().trim()))))),
+            Msg::Copiar => return Acao::Copiar(format!("{}\n\n{}", self.titulo(), self.corpo(self.texto.text().trim()))),
             Msg::Fechar => return Acao::Fechar,
         }
         Acao::Nada
@@ -94,8 +93,14 @@ impl Opiniao {
         }
     }
 
-    fn corpo(&self) -> String {
-        format!("{}\n\n--\n{} {} · {} {}", self.texto.text().trim(), self.app, self.versao, std::env::consts::OS, std::env::consts::ARCH)
+    /// O texto inteiro não cabe no endereço: o rascunho vai cortado e a tela avisa.
+    fn nao_coube(&self) -> bool {
+        let texto = self.texto.text();
+        caber(texto.trim()).len() < texto.trim().len()
+    }
+
+    fn corpo(&self, relato: &str) -> String {
+        format!("{relato}\n\n--\n{} {} · {} {}", self.app, self.versao, std::env::consts::OS, std::env::consts::ARCH)
     }
 
     /// O diálogo pronto; o app põe `topo`/`altura_janela` se precisar e termina com `sobre`.
@@ -113,8 +118,8 @@ impl Opiniao {
             .push(text(t(self.tipo.pergunta()).to_owned()).size(13))
             .push(container(text_editor(&self.texto).size(13.0).on_change(msg(Msg::Editou)))
                 .width(Length::FILL).height(130.0).style(dialogo::estilo_bloco))
-            .push(dialogo::aviso("info-circle",
-                t("Abre um rascunho para você conferir e enviar. Vão só este texto, a versão do app e o sistema; no GitHub, o relato é público.")));
+            .push(if self.nao_coube() { dialogo::aviso("alert-triangle", t(LONGO)) } else { dialogo::aviso("info-circle",
+                t("Abre um rascunho para você conferir e enviar. Vão só este texto, a versão do app e o sistema; no GitHub, o relato é público.")) });
         let pronto = |m: Msg| (!self.vazia()).then(|| msg(m));
         Dialogo::new(crate::idioma::tf("Como está sendo usar o {}?", &[&self.app]), corpo)
             .icone("message-circle")
@@ -133,7 +138,7 @@ pub const TEXTOS: &[&str] = &[
     "O que ajuda e o que atrapalha no seu dia?", "O que você fez, o que esperava e o que aconteceu?",
     "O que você gostaria de fazer e hoje não consegue?", "Está ruim", "Dá para usar", "Está bom", "Está ótimo",
     "Abre um rascunho para você conferir e enviar. Vão só este texto, a versão do app e o sistema; no GitHub, o relato é público.",
-    "Copiar texto", "Relatar no GitHub", "Enviar por e-mail",
+    "Copiar texto", "Relatar no GitHub", "Enviar por e-mail", LONGO,
 ];
 
 /// O começo do texto que, codificado, cabe no endereço.
@@ -185,12 +190,26 @@ mod testes {
         assert!(url.starts_with("https://github.com/feather-works/featherdocs/issues/new?template=opiniao.yml&title="), "{url}");
     }
 
+    /// Cortar a caixa levava o cursor ao começo: passado o limite, cada letra entrava lá e apagava uma do fim.
     #[test]
-    fn texto_longo_e_cortado_para_caber() {
-        let mut o = com(&"ção ".repeat(2000));
-        o.atualizar(Msg::Editou);
-        let Acao::Abrir(url) = o.atualizar(Msg::GitHub) else { panic!() };
-        assert!(url.len() < 2000, "{}", url.len());
+    fn texto_longo_fica_inteiro_na_caixa_e_so_o_rascunho_e_cortado() {
+        use pelicano::{capture, Renderer, Size, Theme};
+        let longo = "ção ".repeat(2000);
+        let mut o = com(&longo);
+        capture::<Msg>(&text_editor(&o.texto).into(), Size::new(400.0, 200.0), 1.0, &Theme::dark(), &mut Renderer::new(), None);
+        o.texto.set_cursor(usize::MAX, usize::MAX);
+        for letra in ["x", "y", "z"] {
+            o.texto.insert(letra);
+            o.atualizar(Msg::Editou);
+        }
+        assert_eq!(o.texto.text(), format!("{longo}xyz"));
+        for m in [Msg::GitHub, Msg::Email] {
+            let Acao::Abrir(url) = o.atualizar(m) else { panic!() };
+            assert!(url.len() < 2000, "{}", url.len());
+        }
+        let Acao::Copiar(tudo) = o.atualizar(Msg::Copiar) else { panic!() };
+        assert!(tudo.contains("xyz\n\n--\n"));
+        assert!(o.nao_coube() && !com("curto").nao_coube());
     }
 
     #[test]
